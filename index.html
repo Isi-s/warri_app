@@ -8,6 +8,10 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
     :root {
       --primary: #2563eb;
       --bg: #081624;
@@ -21,8 +25,8 @@
       background-color: var(--bg);
       color: var(--text);
       max-width: 900px;
-      margin: 30px auto;
-      padding: 0 20px;
+      margin: 20px auto;
+      padding: 0 16px;
     }
 
     .card {
@@ -34,23 +38,33 @@
       margin-bottom: 20px;
     }
 
-    h2 {
+    h2, h3 {
       margin-top: 0;
       color: #1e293b;
     }
 
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
     .upload-box {
-      border: 2px dashed #051a2e;
-      padding: 20px;
+      border: 2px dashed #2563eb;
+      padding: 24px 16px;
       text-align: center;
       border-radius: 8px;
       background: #051a2e;
+      color: #ffffff;
       cursor: pointer;
+      word-break: break-word;
     }
 
     .grid-container {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
       gap: 16px;
       margin-top: 20px;
     }
@@ -68,7 +82,9 @@
       text-transform: capitalize;
     }
 
-    input[type="text"] {
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
       padding: 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -79,6 +95,7 @@
 
     .controls {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
@@ -91,11 +108,12 @@
       background-color: var(--primary);
       color: white;
       border: none;
-      padding: 10px 20px;
+      padding: 10px 16px;
       border-radius: 6px;
       font-weight: 600;
       cursor: pointer;
       transition: opacity 0.2s;
+      min-height: 42px;
     }
 
     .nav-btn:disabled {
@@ -108,12 +126,37 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .jump-box input {
       width: 80px;
-      padding: 6px;
-      text-align: center;
+    }
+
+    /* Mobile Breakpoints */
+    @media (max-width: 640px) {
+      .card {
+        padding: 16px;
+      }
+
+      .controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .jump-box {
+        justify-content: center;
+        width: 100%;
+        margin: 8px 0;
+      }
+
+      .jump-box input {
+        flex: 1;
+      }
+
+      .nav-btn {
+        width: 100%;
+      }
     }
   </style>
 </head>
@@ -130,8 +173,8 @@
   </div>
       
   <div class="card" id="dataSection" style="display: none;">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <h3>Record Information</h3>  
+    <div class="card-header">
+      <h3 style="margin: 0;">Record Information</h3>  
       <span id="rowCounter" style="font-weight: bold; color: var(--primary);">Row 0 of 0</span>
     </div>
 
@@ -146,7 +189,7 @@
       <div class="jump-box">
         <label for="jumpIndex" style="margin:0;">Jump to row:</label>
         <input type="number" id="jumpIndex" min="1" placeholder="1" />
-        <button class="nav-btn" id="jumpBtn" style="padding: 6px 12px;">Go</button>
+        <button class="nav-btn" id="jumpBtn" style="padding: 6px 12px; width: auto;">Go</button>
       </div>
 
       <button class="nav-btn" id="nextBtn" disabled>Next →</button>
@@ -213,7 +256,6 @@
         fieldGroup.className = 'field-group';
         fieldGroup.id = `group-${key}`;
 
-        // Hide performance_ratio by default
         if (key === 'performance_ratio') {
           fieldGroup.style.display = 'none';
         }
@@ -231,7 +273,6 @@
     function renderRow(index) {
       if (dataset.length === 0) return;
 
-      // Always hide performance ratio field on row navigation
       const prGroup = document.getElementById('group-performance_ratio');
       if (prGroup) {
         prGroup.style.display = 'none';
@@ -257,7 +298,6 @@
       nextBtn.disabled = index === dataset.length - 1;
     }
 
-    // Navigation Listeners
     prevBtn.addEventListener('click', () => {
       if (currentIndex > 0) {
         currentIndex--;
@@ -272,7 +312,6 @@
       }
     });
 
-    // Unhide performance_ratio grid field ONLY when Predict is clicked
     extraColBtn.addEventListener('click', () => {
       const prGroup = document.getElementById('group-performance_ratio');
       if (prGroup) {
