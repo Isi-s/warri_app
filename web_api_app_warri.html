@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Warri Solar & Weather Data Viewer</title>
+  <!-- SheetJS CDN for reading Excel files -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #2563eb;
+      --bg: #081624;
+      --card-bg: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 0 20px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      margin-top: 0;
+      color: #1e293b;
+    }
+
+    .upload-box {
+      border: 2px dashed #051a2e;
+      padding: 20px;
+      text-align: center;
+      border-radius: 8px;
+      background: #051a2e;
+      cursor: pointer;
+    }
+
+    .grid-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #64748b;
+      margin-bottom: 6px;
+      text-transform: capitalize;
+    }
+
+    input[type="text"] {
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      background-color: #f8fafc;
+      color: var(--text);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .nav-btn {
+      background-color: var(--primary);
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    .nav-btn:disabled {
+      background-color: #4a5e7b;
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+
+    .jump-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .jump-box input {
+      width: 80px;
+      padding: 6px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Warri Solar & Weather Data Dashboard App</h2>
+    <div class="upload-box">
+      <label for="excelFile" style="cursor:pointer; display:block;">
+        📁 Upload <strong>warri_data</strong>
+      </label>
+      <input type="file" id="excelFile" accept=".xlsx, .xls" style="display:none;" />
+    </div>
+  </div>
+      
+  <div class="card" id="dataSection" style="display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h3>Record Information</h3>  
+      <span id="rowCounter" style="font-weight: bold; color: var(--primary);">Row 0 of 0</span>
+    </div>
+
+    <!-- Dynamic Grid for Data Textboxes -->
+    <div class="grid-container" id="gridContainer"></div>
+
+    <!-- Navigation Bar -->
+    <div class="controls">
+      <button class="nav-btn" id="prevBtn" disabled>← Previous</button>
+      <button class="nav-btn" id="extraColBtn">Predict</button>
+
+      <div class="jump-box">
+        <label for="jumpIndex" style="margin:0;">Jump to row:</label>
+        <input type="number" id="jumpIndex" min="1" placeholder="1" />
+        <button class="nav-btn" id="jumpBtn" style="padding: 6px 12px;">Go</button>
+      </div>
+
+      <button class="nav-btn" id="nextBtn" disabled>Next →</button>
+    </div>
+  </div>
+
+  <script>
+    const columnMapping = {
+      'clearness_index': 'Clearness Index',
+      'poa_irradiance': 'POA Irradiance (W/m²)',
+      'simulated_power_dc': 'Simulated Power DC (kW)',
+      'performance_ratio': 'Performance Ratio'
+    };
+
+    let dataset = [];
+    let currentIndex = 0;
+
+    const fileInput = document.getElementById('excelFile');
+    const dataSection = document.getElementById('dataSection');
+    const gridContainer = document.getElementById('gridContainer');
+    const rowCounter = document.getElementById('rowCounter');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const jumpInput = document.getElementById('jumpIndex');
+    const jumpBtn = document.getElementById('jumpBtn');
+    const extraColBtn = document.getElementById('extraColBtn');
+
+    fileInput.addEventListener('change', handleFileUpload);
+
+    function handleFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        const buffer = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+
+        dataset = XLSX.utils.sheet_to_json(sheet);
+
+        if (dataset.length > 0) {
+          currentIndex = 0;
+          buildGridUI();
+          renderRow(currentIndex);
+          dataSection.style.display = 'block';
+        } else {
+          alert('Uploaded Excel file contains no data rows.');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function buildGridUI() {
+      gridContainer.innerHTML = '';
+      if (dataset.length === 0) return;
+      
+      const sampleRow = dataset[0];
+
+      Object.keys(sampleRow).forEach(key => {
+        const fieldGroup = document.createElement('div');
+        fieldGroup.className = 'field-group';
+        fieldGroup.id = `group-${key}`;
+
+        // Hide performance_ratio by default
+        if (key === 'performance_ratio') {
+          fieldGroup.style.display = 'none';
+        }
+
+        const labelText = columnMapping[key] || key;
+        
+        fieldGroup.innerHTML = `
+          <label for="field-${key}">${labelText}</label>
+          <input type="text" id="field-${key}" readonly />
+        `;
+        gridContainer.appendChild(fieldGroup);
+      });
+    }
+
+    function renderRow(index) {
+      if (dataset.length === 0) return;
+
+      // Always hide performance ratio field on row navigation
+      const prGroup = document.getElementById('group-performance_ratio');
+      if (prGroup) {
+        prGroup.style.display = 'none';
+      }
+
+      const row = dataset[index];
+      Object.keys(row).forEach(key => {
+        const inputElem = document.getElementById(`field-${key}`);
+        if (inputElem) {
+          let val = row[key];
+          if (typeof val === 'number' && !Number.isInteger(val)) {
+            val = val.toFixed(4);
+          }
+          inputElem.value = val !== undefined && val !== null ? val : '';
+        }
+      });
+
+      rowCounter.textContent = `Row ${index + 1} of ${dataset.length.toLocaleString()}`;
+      jumpInput.max = dataset.length;
+      jumpInput.value = index + 1;
+
+      prevBtn.disabled = index === 0;
+      nextBtn.disabled = index === dataset.length - 1;
+    }
+
+    // Navigation Listeners
+    prevBtn.addEventListener('click', () => {
+      if (currentIndex > 0) {
+        currentIndex--;
+        renderRow(currentIndex);
+      }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentIndex < dataset.length - 1) {
+        currentIndex++;
+        renderRow(currentIndex);
+      }
+    });
+
+    // Unhide performance_ratio grid field ONLY when Predict is clicked
+    extraColBtn.addEventListener('click', () => {
+      const prGroup = document.getElementById('group-performance_ratio');
+      if (prGroup) {
+        prGroup.style.display = 'flex';
+      } else {
+        alert('Performance Ratio field was not found in the uploaded dataset.');
+      }
+    });
+
+    jumpBtn.addEventListener('click', () => {
+      const targetRow = parseInt(jumpInput.value) - 1;
+      if (!isNaN(targetRow) && targetRow >= 0 && targetRow < dataset.length) {
+        currentIndex = targetRow;
+        renderRow(currentIndex);
+      } else {
+        alert(`Please enter a valid row between 1 and ${dataset.length}`);
+      }
+    });
+  </script>
+
+</body>
+</html>
